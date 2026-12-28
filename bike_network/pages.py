@@ -1,7 +1,7 @@
 """Publish the exported viewer to a GitHub Pages branch.
 
 The viewer in ``data/build/viz`` is already a static site: the page, the cost
-model it recomputes in the browser, and the data, all loaded by relative path.
+model and router it runs in the browser, and the data, all loaded by relative path.
 It is built locally, because the pipeline downloads gigabytes no CI run
 should, so publishing commits that folder as the whole of a ``gh-pages``
 branch and pushes it there. Each publish is one commit with no parent: the
@@ -11,7 +11,7 @@ payloads from piling up on the remote.
 A change to the page alone does not need the data rebuilt. ``python -m
 bike_network.pages refresh`` (run by .github/workflows/pages.yml on every
 push to ``main`` that touches the viewer) republishes the checkout's page and
-cost model over the ``data.json`` already on the branch, as long as the page
+scripts over the ``data.json`` already on the branch, as long as the page
 reads that data's format. This module imports nothing outside the standard
 library, so that runs without the pipeline's dependencies.
 """
@@ -31,6 +31,7 @@ from . import config
 
 BRANCH = "gh-pages"
 GIT = shutil.which("git")
+SCRIPTS = ("cost.js", "route.js")  # what the page loads from viz/ beside itself
 # Build outputs the payload is made from: newer than data.json means the
 # export no longer shows them.
 INPUTS = (
@@ -101,9 +102,10 @@ def stale(site: Path, build: Path) -> list[str]:
         problems.append("index.html is not the checkout's viz/index.html")
     elif (have := data_format(data)) != (want := page_format(page())):
         problems.append(f"data.json is format {have} and the viewer reads format {want}")
-    source = (config.ROOT / "viz" / "cost.js").read_text()
-    if not (site / "cost.js").exists() or (site / "cost.js").read_text() != source:
-        problems.append("cost.js is not the checkout's viz/cost.js")
+    for name in SCRIPTS:
+        source = (config.ROOT / "viz" / name).read_text()
+        if not (site / name).exists() or (site / name).read_text() != source:
+            problems.append(f"{name} is not the checkout's viz/{name}")
     built = data.stat().st_mtime
     problems += [
         f"{name} is newer than data.json"
@@ -173,7 +175,8 @@ def refresh(repo: Path, remote: str = "origin", *, push: bool = True) -> str | N
             )
             raise SystemExit(msg)
         (site / "index.html").write_text(html)
-        (site / "cost.js").write_text((config.ROOT / "viz" / "cost.js").read_text())
+        for name in SCRIPTS:
+            (site / name).write_text((config.ROOT / "viz" / name).read_text())
         tree = site_tree(site, repo)
     if tree == git(repo, "rev-parse", f"{old}^{{tree}}"):
         return None

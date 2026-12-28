@@ -11,6 +11,7 @@ on:
     paths:
       - viz/index.html
       - viz/cost.js
+      - viz/route.js
       - bike_network/pages.py
       - .github/workflows/pages.yml
   workflow_dispatch:

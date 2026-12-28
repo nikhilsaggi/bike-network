@@ -23,7 +23,8 @@ def repo(tmp_path):
 def site(path, data=f'{{"format": {viz.FORMAT}}}'):
     path.mkdir(parents=True, exist_ok=True)
     (path / "index.html").write_text(pages.page())
-    (path / "cost.js").write_text((config.ROOT / "viz" / "cost.js").read_text())
+    for name in pages.SCRIPTS:
+        (path / name).write_text((config.ROOT / "viz" / name).read_text())
     (path / "data.json").write_text(data)
     return path
 
@@ -33,7 +34,7 @@ def test_site_becomes_the_whole_branch_and_nothing_else_moves(repo, tmp_path):
     head = pages.git(repo, "rev-parse", "HEAD")
     commit = pages.commit_site(out, repo, "publish")
     files = pages.git(repo, "ls-tree", "-r", "--name-only", pages.BRANCH).split("\n")
-    assert files == [".nojekyll", "cost.js", "data.json", "index.html"]
+    assert files == [".nojekyll", "cost.js", "data.json", "index.html", "route.js"]
     assert pages.git(repo, "show", f"{pages.BRANCH}:data.json") == '{"n": 1}'
     assert pages.git(repo, "rev-parse", pages.BRANCH) == commit
     # main, its index and its working tree are untouched
@@ -66,6 +67,9 @@ def test_stale_export_is_refused(tmp_path):
     os.utime(build / "corridors.json", (t - 10, t - 10))
     (out / "index.html").write_text("an older viewer")
     assert pages.stale(out, build) == ["index.html is not the checkout's viz/index.html"]
+    (out / "index.html").write_text(pages.page())
+    (out / "route.js").unlink()
+    assert pages.stale(out, build) == ["route.js is not the checkout's viz/route.js"]
     (out / "data.json").unlink()
     assert pages.stale(out, build) == [f"{out / 'data.json'} is missing"]
 
@@ -116,6 +120,9 @@ def test_refresh_puts_the_viewer_over_the_published_data(repo, remote):
     assert pages.git(remote, "rev-parse", pages.BRANCH) == commit
     assert pages.git(repo, "show", f"{commit}:index.html") == pages.page().strip()
     assert pages.git(repo, "show", f"{commit}:data.json") == f'{{"format": {viz.FORMAT}, "n": 7}}'
+    for name in pages.SCRIPTS:
+        source = (config.ROOT / "viz" / name).read_text()
+        assert pages.git(repo, "show", f"{commit}:{name}") == source.strip()
     assert pages.git(repo, "rev-list", "--count", commit) == "1"
     first = pages.git(repo, "log", "-1", "--format=%B", commit)
     assert "Data: Publish the map built from abc1234 (" in first

@@ -253,6 +253,10 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 .exdetail .dot.end { background: var(--ink); }
 .exdetail .verdict { margin-top: 10px; color: var(--ink-2); line-height: 1.45; }
 .ranked li.open > button { border-bottom: 0; }
+/* a trip picked on the map: the same detail, without a row above it */
+#own-h + .note { margin-top: 0; color: var(--ink-2); }
+#own-h ~ .buttons { margin-top: 12px; }
+#ownTrip .exdetail { padding: 10px 0 0; border-bottom: 0; }
 #card .seetrip { margin-top: 10px; width: 100%; }
 #shiftRamp { margin-top: 12px; }
 #planPane { position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; right: 0; border-left: 1px solid var(--rule); }
@@ -352,6 +356,17 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     </details>
   </section>
 
+  <section class="riders-only" aria-labelledby="own-h" hidden>
+    <h2 id="own-h">Try your own trip</h2>
+    <p class="note" id="ownNote" role="status"></p>
+    <div id="ownTrip"></div>
+    <div class="buttons">
+      <button type="button" id="ownPick"></button>
+      <button type="button" id="ownSwap" hidden>Swap</button>
+      <button type="button" id="ownClear" hidden></button>
+    </div>
+  </section>
+
   <section class="riders-only" aria-labelledby="shift-h" hidden>
     <h2 id="shift-h">Change in trips a day, each direction</h2>
     <div id="shiftRamp" class="ramp"></div>
@@ -427,6 +442,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 
 <script src="https://cdn.jsdelivr.net/npm/deck.gl@9.3.11/dist.min.js"></script>
 <script src="cost.js"></script>
+<script src="route.js"></script>
 <script>
 "use strict";
 (function () {
@@ -488,7 +504,12 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   let planIndex = new Map(), planStreets = [], streetOf = [], pickedCors = null, pickedStreet = null, corAll = false;
   let planBuilt = true, facToday = null;  // the before/after switch, and each edge's facility today
   let planDashed = [], dashedAt = new Map(), labelFont = false;
-  let selectedExample = null, exAll = false;
+  // openTrip is the trip whose two routes are drawn: an example (then
+  // selectedExample is its index) or the user's own. ownTrip is the state of
+  // picking that one: step is "start" or "end" while a map click sets it.
+  let openTrip = null, selectedExample = null, exAll = false;
+  const NO_OWN = { step: null, start: null, end: null, trouble: "" };
+  let ownTrip = NO_OWN, routeNet = null;
   const NO_ROUTE = { today: [], plan: [], marks: { today: { arrows: [], ends: [] }, plan: { arrows: [], ends: [] } } };
   let route = NO_ROUTE, exampleOf = new Map();
   // The busiest facility picked from the Citi Bike trips list, and its lit edges.
@@ -743,9 +764,13 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     const z = Math.round(zoom * 4) / 4;
     if (z === zoomStep) return false;
     zoomStep = z; widthScale = scaleFor(z); offset = offsetFor(z);
-    document.getElementById("hint").textContent =
-      (COARSE ? "Tap" : "Click") + " a street" + (z < ARROW_ZOOM ? " · zoom in to see each direction" : "");
+    drawHint();
     return true;
+  }
+  const CLICK = COARSE ? "Tap" : "Click";
+  function drawHint() {
+    document.getElementById("hint").textContent = ownTrip.step ? `${CLICK} where the trip ${ownTrip.step}s`
+      : CLICK + " a street" + (zoomStep < ARROW_ZOOM ? " · zoom in to see each direction" : "");
   }
 
   // How edge i is drawn, overlays included: the width its offset is measured
@@ -859,7 +884,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         getColor: (e, { index }) => colors.subarray(4 * index, 4 * index + 4),
         getWidth: (e, { index }) => (mode !== "cost" ? widths[index] : kind[index] === 2 ? 0.8 : 1.4),
         widthUnits: "pixels", widthScale, widthMinPixels: MIN_PX, getOffset: offset, extensions: [offsetExt],
-        capRounded: false, jointRounded: false, pickable: true, autoHighlight: true,
+        capRounded: false, jointRounded: false, pickable: true, autoHighlight: !ownTrip.step,
         highlightColor: LIT.concat(255),
         updateTriggers: { getColor: version, getWidth: version },
       }),
@@ -890,6 +915,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       ...routeLayers("today", offsetExt),
       ...facilityLayers(),
       ...streetLayers(),
+      ...pinLayers(),
       ...labelLayers(),
       ...selectionLayers(),
     ];
@@ -933,7 +959,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 
   // Hovering names the street and the direction a click would select.
   function tooltip({ object }) {
-    if (!object || !window.matchMedia("(hover: hover)").matches) return null;
+    if (!object || ownTrip.step || !window.matchMedia("(hover: hover)").matches) return null;
     const e = object.e || object;
     return {
       html: `<b>${esc(data.names[data.name[e.s]] || "Unnamed")}</b> <span style="color:var(--ink-2)">${bound(heading(e.path))}</span>`,
@@ -1349,10 +1375,10 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   const setRgb = (i, rgb, w) => { colors[4 * i] = rgb[0]; colors[4 * i + 1] = rgb[1]; colors[4 * i + 2] = rgb[2]; colors[4 * i + 3] = 255; widths[i] = w; };
   const isNew = (e) => { const c = planIndex.get(2 * e.s + e.d); return c !== undefined && c[1] === 1; };
 
-  // The change in trips a day. An example trip: nothing but its own routes, today's on
+  // The change in trips a day; plain streets while a trip is being picked. A trip: nothing but its own routes, today's on
   // the main map and the plan's in the pane beside it.
   function paintEffect() {
-    const m = edges.length, shift = selectedExample === null, trip = !shift && planDeck;
+    const m = edges.length, shift = openTrip === null && !ownTrip.step, trip = !shift && planDeck;
     if (!widths || widths.length !== m) widths = new Float32Array(m);
     if (trip && (!planColors || planWidths.length !== m)) { planColors = new Uint8Array(4 * m); planWidths = new Float32Array(m); }
     if (trip) {
@@ -1377,12 +1403,28 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     document.getElementById("shiftTicks").innerHTML = d.ticks.join("");
   }
 
-  // An example trip's route, each block in the color of what it rides on:
+  // A trip's ends: a ring at the start, a dot at the end.
+  function endsLayer(id, ends) {
+    return new deck.ScatterplotLayer({
+      id, data: ends, getPosition: (m) => m.p, getRadius: 6, radiusUnits: "pixels",
+      getFillColor: (m) => (m.end ? palette.walk : palette.plane).concat(255),
+      getLineColor: (m) => (m.end ? palette.plane : palette.walk).concat(255),
+      stroked: true, getLineWidth: 2.5, lineWidthUnits: "pixels", pickable: false,
+      updateTriggers: { getFillColor: version, getLineColor: version },
+    });
+  }
+  // The start already picked, while the end is still to come.
+  function pinLayers() {
+    const at = ownTrip.step === "end" ? ownTrip.start : null;
+    return at ? [endsLayer("own-start", [{ p: at.p, end: false }])] : [];
+  }
+
+  // A trip's route, each block in the color of what it rides on:
   // today's on the main map, the plan's in the pane beside it, in one key.
   // Arrowheads along it show the way it is ridden; a ring marks the start and
   // a dot the end.
   function routeLayers(which, ext) {
-    if (mode !== "riders" || selectedExample === null) return [];
+    if (mode !== "riders" || openTrip === null) return [];
     const list = route[which], marks = route.marks[which];
     const center = offset * 1.4 * widthScale;  // the line's middle, right of the block's centerline
     const arrows = (id, icon, size, color) => new deck.IconLayer({
@@ -1402,13 +1444,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       }),
       arrows(`route-${which}-halo`, "halo", 24, palette.plane.concat(255)),
       arrows(`route-${which}-arrows`, "arrow", 24, (a) => palette.fac[a.f].concat(255)),
-      new deck.ScatterplotLayer({
-        id: `route-${which}-ends`, data: marks.ends, getPosition: (m) => m.p, getRadius: 6, radiusUnits: "pixels",
-        getFillColor: (m) => (m.end ? palette.walk : palette.plane).concat(255),
-        getLineColor: (m) => (m.end ? palette.plane : palette.walk).concat(255),
-        stroked: true, getLineWidth: 2.5, lineWidthUnits: "pixels", pickable: false,
-        updateTriggers: { getFillColor: version, getLineColor: version },
-      }),
+      endsLayer(`route-${which}-ends`, marks.ends),
     ];
   }
   // Arrowheads every ARROW_EVERY_M or so along a route (2 to 10 of them),
@@ -1464,7 +1500,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   // A street riders move to or leave, picked from its list: its blocks that
   // changed most, while Rider impact shows the change (not a trip's routes).
   function streetLayers() {
-    return mode === "riders" && selectedExample === null && selectedStreet !== null
+    return mode === "riders" && openTrip === null && !ownTrip.step && selectedStreet !== null
       ? litLayers("street", streetEdges) : [];
   }
   function selectStreet(key) {
@@ -1486,21 +1522,21 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     render();
     if (selectedFac !== null) flyTo(top[i].bbox);
   }
-  // Escape and the shift card's × close an example trip too.
+  // Escape and the shift card's × close a trip too, or stop picking one.
   function closeEffect() {
     deselect();
-    if (selectedExample !== null) { clearExample(); if (mode === "riders") { paintEffect(); version++; render(); } }
+    if (openTrip || ownTrip.step) { clearTrip(); if (mode === "riders") { paintEffect(); version++; render(); } }
   }
-  // An example trip opens the side-by-side panes; closing it shuts them.
-  function clearExample() {
-    selectedExample = null; route = NO_ROUTE;
+  // A trip opens the side-by-side panes; closing it shuts them.
+  function clearTrip() {
+    openTrip = null; selectedExample = null; route = NO_ROUTE; ownTrip = NO_OWN;
     closeSplit();
-    renderExamples();
+    renderExamples(); renderOwn();
   }
 
   // A street's trips a day today and with the plan, in Rider impact.
   function showShiftCard(e) {
-    if (selectedExample !== null) { clearExample(); paintEffect(); version++; render(); }
+    if (openTrip) { clearTrip(); paintEffect(); version++; render(); }
     const today = perDay(e, "t"), plan = perDay(e, "p"), change = plan - today;
     const c = planIndex.get(2 * e.s + e.d), cor = c && c[1] ? data.plan.corridors[c[0]] : null;
     const card = document.getElementById("card");
@@ -1520,18 +1556,22 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     card.querySelector(".x").onclick = closeEffect;  // × does what Escape does, so it closes a trip too
   }
 
-  function showExample(i) {
-    const x = data.plan.effect.examples[i];
+  // Draw a trip's routes, today and with the plan: an example, or one shaped like it.
+  function drawTrip(x) {
     const pick = (codes) => codes.map((code) => edgeOf[code]).filter((j) => j >= 0).map((j) => edges[j]);
     const today = pick(x.tp).map((e) => ({ e, f: routeFacility(e, false) }));
     const plan = pick(x.pp).map((e) => ({ e, f: routeFacility(e, true) }));
     route = { today, plan, marks: { today: routeMarks(today), plan: routeMarks(plan) } };
-    selectedExample = i;
+    openTrip = x;
     deselect();  // the map is the routes' alone: no card over it
     openSplit();
     paintEffect(); version++; render();
-    renderExamples();
     flyTo(x.bbox);
+  }
+  function showExample(i) {
+    selectedExample = i; ownTrip = NO_OWN;
+    drawTrip(data.plan.effect.examples[i]);
+    renderExamples(); renderOwn();
     const open = document.querySelector("#exList li.open");
     if (open) open.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -1540,13 +1580,99 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     const list = names.length > 2 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.join(" and ");
     return `${list} ${names.length > 1 ? "corridors" : "corridor"}`;
   }
-  // The selected trip's numbers, under its row in the Example trips list.
-  function tripDetail(x) {
+
+  // ---------- the user's own trip ----------
+  // Two map clicks, each snapped to the nearest intersection, routed here by
+  // route.js under config.py's costs, like the rest of Rider impact, wherever
+  // the Cost view's knobs are.
+  const SNAP_MAX_M = 400;
+  function network() {
+    routeNet = routeNet || BikeRoute.build(data, BikeCost, defaults,
+      new Set(data.plan.blocks.filter((b) => b[3] === 1).map((b) => 2 * b[0] + b[1])));
+    return routeNet;
+  }
+  function startPicking() {
+    deselect(); clearTrip();
+    ownTrip = { ...NO_OWN, step: "start" };
+    renderOwn(); paintEffect(); version++; render();
+    setTimeout(network, 50);  // half a second of work, once: after the prompt shows, before the click
+    if (window.matchMedia("(max-width: 720px)").matches) document.getElementById("map").scrollIntoView();
+  }
+  function pickPoint([lng, lat]) {
+    const net = network(), { node, m } = BikeRoute.nearest(net, lng, lat);
+    if (m > SNAP_MAX_M) ownTrip = { ...ownTrip, trouble: "No street close enough there." };
+    else {
+      const at = { node, p: [net.lng[node], net.lat[node]], name: BikeRoute.place(net, data, node) };
+      if (ownTrip.step === "start") ownTrip = { step: "end", start: at, end: null, trouble: "" };
+      else if (at.node === ownTrip.start.node) ownTrip = { ...ownTrip, trouble: "That is the start." };
+      else { routeOwn(ownTrip.start, at); return; }
+    }
+    renderOwn(); render();
+  }
+  function routeOwn(start, end) {
+    const net = network(), today = BikeRoute.route(net, "today", start.node, end.node);
+    const plan = today && BikeRoute.route(net, "plan", start.node, end.node);
+    if (!plan) {
+      if (openTrip) clearTrip();  // a swap with no way back
+      ownTrip = { step: "end", start, end: null, trouble: `No bike route to ${end.name}.` };
+      renderOwn(); paintEffect(); version++; render();
+      return;
+    }
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    let newM = 0;
+    const leg = ({ cost, codes }, built) => {
+      const m = Object.fromEntries(SHARE_ROWS.map(([key]) => [key, 0]));
+      for (const code of codes) {
+        const e = edges[edgeOf[code]], len = data.len[e.s];
+        m[routeFacility(e, built)] += len;
+        if (built && isNew(e)) newM += len;
+        for (let j = 0; j < e.path.length; j += 2) {
+          box[0] = Math.min(box[0], e.path[j]); box[1] = Math.min(box[1], e.path[j + 1]);
+          box[2] = Math.max(box[2], e.path[j]); box[3] = Math.max(box[3], e.path[j + 1]);
+        }
+      }
+      return { m, cost };
+    };
+    const x = { today: leg(today, false), plan: leg(plan, true), tp: today.codes, pp: plan.codes, new_m: newM, bbox: box };
+    ownTrip = { step: null, start, end, trouble: "" };
+    selectedExample = null;
+    drawTrip(x);
+    renderExamples(); renderOwn();
+  }
+  function ownVerdict(x) {
+    const saved = 1 - x.plan.cost / x.today.cost, less = saved < 0.01 ? "under 1%" : pctText(saved);
+    const same = x.tp.length === x.pp.length && x.tp.every((code, i) => code === x.pp[i]);
+    if (!same) return saved > 1e-6 ? `The route changes, and the trip costs ${less} less.` : "The route changes, at the same cost.";
+    return x.new_m > 0 && saved > 1e-6
+      ? `The route stays the same, but the new lanes on it make the trip cost ${less} less.`
+      : "The proposed lanes do not change this trip.";
+  }
+  function renderOwn() {
+    const { step, start, end, trouble } = ownTrip, el = (id) => document.getElementById(id);
+    const note = !step
+      ? (end ? `${start.name} → ${end.name}` : "Pick any two points to see the safest route between them, today and with the proposed lanes.")
+      : step === "start" ? `${CLICK} the map where the trip starts.` : `From ${start.name}. ${CLICK} the map where it ends.`;
+    el("ownNote").textContent = trouble ? `${trouble} ${note}` : note;
+    el("ownTrip").replaceChildren(...(end ? [tripDetail(openTrip, ownVerdict(openTrip))] : []));
+    el("ownPick").textContent = end ? "New trip" : "Pick start and end";
+    el("ownPick").hidden = step !== null;
+    el("ownSwap").hidden = !end;
+    el("ownClear").hidden = !step && !end;
+    el("ownClear").textContent = step ? "Cancel" : "Clear";
+    drawHint();
+  }
+  // A click on either map: a point of the trip being picked, or a street.
+  function mapClick(info) {
+    if (ownTrip.step) { if (info.coordinate) pickPoint(info.coordinate); }
+    else if (info.object) select(info.object.e || info.object);
+  }
+
+  // A trip's numbers, under its row in the Example trips list or in Try your own trip.
+  function tripDetail(x, verdict = `This trip costs ${pctText(1 - x.plan.cost / x.today.cost)} less.`) {
     const total = (leg) => SHARE_ROWS.reduce((t, [key]) => t + leg.m[key], 0);
     const rows = SHARE_ROWS.filter(([key]) => x.today.m[key] + x.plan.m[key] > 0)
       .map(([key, label]) => `<tr><td><i class="sw ${key}"></i>${label}</td><td>${distText(x.today.m[key])}</td><td>${distText(x.plan.m[key])}</td></tr>` +
         (key === "separated" && x.new_m > 0 ? `<tr class="sub"><td>of it new</td><td>–</td><td>${distText(x.new_m)}</td></tr>` : "")).join("");
-    const saved = 1 - x.plan.cost / x.today.cost;
     const div = document.createElement("div");
     div.className = "exdetail";
     div.innerHTML = `
@@ -1555,7 +1681,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         <tr><td>Cost, cost-miles</td><td>${mi(x.today.cost).toFixed(1)}</td><td>${mi(x.plan.cost).toFixed(1)}</td></tr>
       </tbody></table>
       <div class="ends"><span><i class="dot"></i>Start</span><span><i class="dot end"></i>End</span></div>
-      <div class="verdict">This trip costs ${pctText(saved)} less.</div>`;
+      <div class="verdict">${verdict}</div>`;
     return div;
   }
 
@@ -1602,7 +1728,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   }
 
   // ---------- side by side ----------
-  // For an example trip, the main map shrinks to the left (or top) half and
+  // For a trip, the main map shrinks to the left (or top) half and
   // shows today's route; a second deck.gl pane beside it shows the route with
   // the plan built. Each follows the other's pan and zoom.
   const VIEW_KEYS = ["longitude", "latitude", "zoom", "pitch", "bearing"];
@@ -1631,7 +1757,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       onViewStateChange: ({ viewState }) => { syncMain(viewState); },
       getCursor: ({ isHovering }) => (isHovering ? "pointer" : "grab"),
       getTooltip: (info) => withTrips(tooltip(info), info, "p"),
-      onClick: (info) => { if (info.object) select(info.object.e || info.object); },
+      onClick: mapClick,
       layers: [],
     });
   }
@@ -1663,7 +1789,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       updateTriggers: { getColor: version, getWidth: version },
     })];
     out.push(...routeLayers("plan", paneExt));
-    if (zoomStep >= ARROW_ZOOM && selectedExample === null) {
+    if (zoomStep >= ARROW_ZOOM && openTrip === null) {
       out.push(new deck.IconLayer({
         id: "pane-arrows", data: arrowData, iconAtlas: atlas, iconMapping: ARROW_ICONS, getIcon: () => "arrow",
         getPosition: (e) => [arrowPos[2 * e.i], arrowPos[2 * e.i + 1]], getAngle: (e) => arrowAngle[e.i],
@@ -1727,7 +1853,10 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         `${pctText(eff.on_new)} of all trip-miles would ride the new lane.`;
 
     eff.examples.forEach((x, i) => x.corridors.forEach((ci) => { if (!exampleOf.has(ci)) exampleOf.set(ci, i); }));
-    renderExamples();
+    renderExamples(); renderOwn();
+    document.getElementById("ownPick").onclick = startPicking;
+    document.getElementById("ownSwap").onclick = () => routeOwn(ownTrip.end, ownTrip.start);
+    document.getElementById("ownClear").onclick = closeEffect;
     document.getElementById("exMore").onclick = () => { exAll = !exAll; renderExamples(); };
 
     // One street picked across both lists; picking it again lets it go.
@@ -1827,10 +1956,9 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       riders: "The same Citi Bike trips routed again with the proposed lanes built. Color and width are the change in trips a day along each street, each direction.",
     };
     document.getElementById("modeNote").textContent = lede[mode];
-    selectedExample = null; route = NO_ROUTE; renderExamples();
+    clearTrip();
     if (selectedFac !== null) selectFacility(selectedFac);
     if (selectedStreet !== null) selectStreet(selectedStreet);
-    closeSplit();
     document.getElementById("card").hidden = true; selected = null;
     if (pickedCors !== null) { pickedCors = pickedStreet = null; renderStreets(); }
     recompute();
@@ -1936,11 +2064,9 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         const zoomed = setZoom(viewState.zoom), culled = cullArrows(viewState);
         if (zoomed || culled) render();
       },
-      getCursor: ({ isHovering }) => (isHovering ? "pointer" : "grab"),
+      getCursor: ({ isHovering }) => (ownTrip.step ? "crosshair" : isHovering ? "pointer" : "grab"),
       getTooltip: mainTip,
-      onClick: (info) => {
-        if (info.object) select(info.object.e || info.object);
-      },
+      onClick: mapClick,
       layers: [],
     });
     document.getElementById("status").hidden = true;

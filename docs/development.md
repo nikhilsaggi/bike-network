@@ -34,7 +34,8 @@ Run each as `python -m bike_network <command>`.
 `viz/index.html`. Serve it with `python -m http.server -d data/build/viz`.
 The viewer recomputes costs in the browser with `viz/cost.js`, and
 `tests/test_viz.py` holds that to the Python model, so a change to the cost
-model needs both.
+model needs both. The same goes for `viz/route.js`, which routes the trips
+picked on the map in Rider impact, and the Python router.
 
 ## Publishing
 
@@ -45,7 +46,7 @@ than the checkout's viewer or than any build file it was made from, so run
 Pages turned on once, serving `gh-pages` from `/`.
 
 A push to `main` that changes only the viewer (`viz/index.html`,
-`viz/cost.js`) needs none of that: the Pages workflow
+`viz/cost.js`, `viz/route.js`) needs none of that: the Pages workflow
 (`.github/workflows/pages.yml`) puts the new page over the `data.json`
 already published.
 

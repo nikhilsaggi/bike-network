@@ -25,7 +25,7 @@ from . import config
 from .corridors import KINDS
 from .effect import MIX, place_names
 from .network import room_ft
-from .pages import page
+from .pages import SCRIPTS, page
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -473,5 +473,6 @@ def write(payload: dict[str, Any]) -> None:
     out = config.BUILD_DIR / "viz"
     out.mkdir(parents=True, exist_ok=True)
     (out / "data.json").write_text(json.dumps(payload, separators=(",", ":")))
-    (out / "cost.js").write_text((config.ROOT / "viz" / "cost.js").read_text())
+    for name in SCRIPTS:
+        (out / name).write_text((config.ROOT / "viz" / name).read_text())
     (out / "index.html").write_text(page())

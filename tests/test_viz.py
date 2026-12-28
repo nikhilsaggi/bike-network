@@ -10,7 +10,8 @@ from conftest import dot_row, lion_row
 from shapely.geometry import MultiLineString
 
 from bike_network import config, effect, lanes, lion, viz
-from bike_network.network import build_edges, direction_volumes
+from bike_network.corridors import protect
+from bike_network.network import Graph, build_edges, direction_volumes
 
 NODE = shutil.which("node")
 
@@ -367,3 +368,124 @@ def test_busiest_facilities_list_their_own_edges():
     seg_of = {payload["names"][payload["name"][s]]: s for s in range(payload["n"])}
     top = {r["street"]: r["edges"] for r in payload["flow"]["top"]}
     assert top == {"STREET 1": [2 * seg_of["STREET 1"]], "STREET 3": [2 * seg_of["STREET 3"] + 1]}
+
+
+def grid_network(n=7):
+    """An n x n street grid of mixed directions, lanes and traffic, and an islet apart from it."""
+    rng = np.random.default_rng(3)
+    node = lambda r, c: 1 + r * n + c  # noqa: E731
+    rows, lines, at = [], [], {}
+    for r in range(n):
+        for c in range(n):
+            at[node(r, c)] = (980000 + 800 * c + 13 * r, 200000 + 500 * r + 7 * c)
+    links = [
+        (node(r, c), node(r, c + 1), f"{r + 1} STREET") for r in range(n) for c in range(n - 1)
+    ]
+    links += [
+        (node(r, c), node(r + 1, c), f"{'ABCDEFG'[c]} AVENUE")
+        for r in range(n - 1)
+        for c in range(n)
+    ]
+    at |= {900: (999000, 230000), 901: (999500, 230000), 902: (1000000, 230000)}
+    links += [(900, 901, "ISLE ROAD"), (901, 902, "ISLE ROAD")]
+    dot = []
+    for i, (u, v, street) in enumerate(links, start=1):
+        a, b = at[u], at[v]
+        feet = float(np.hypot(b[0] - a[0], b[1] - a[1]) * rng.uniform(1.0, 1.4))
+        traf = str(rng.choice(["T", "W", "A"]))
+        speed = str(rng.choice(["25", "35"]))
+        rows.append(lion_row(i, u, v, traf, street=street, feet=feet, POSTED_SPEED=speed))
+        lines.append(MultiLineString([[a, b]]))
+        lane = [None, None, "Protected", "Conventional", "Shared"]
+        dot.append(dot_row(i, *(lane[j] for j in rng.integers(0, len(lane), 2))))
+    seg = lion.prepare(pd.DataFrame(rows))
+    fac = lanes.facilities(pd.DataFrame(dot))
+    est = seg[["segment_id"]].merge(pd.DataFrame({"dir": ["fwd", "rev"]}), how="cross")
+    seg = direction_volumes(seg, est.assign(volume_est=rng.integers(500, 30000, len(est))))
+    return gpd.GeoDataFrame(seg, geometry=lines, crs=2263), fac
+
+
+def run_route_js(payload, new, points, pairs):
+    script = """
+const [cost, router] = process.argv.slice(1).map((f) => require(f));
+const { data, fresh, points, pairs } = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const net = router.build(data, cost, data.knobs, new Set(fresh), 10);
+const at = points.map(([lng, lat]) => router.nearest(net, lng, lat));
+console.log(JSON.stringify({
+  off: at.map((a) => a.m),
+  names: at.map((a) => router.place(net, data, a.node)),
+  routes: pairs.map(([o, d]) => ["today", "plan"].map((w) => router.route(net, w, at[o].node, at[d].node))),
+}));
+"""
+    res = subprocess.run(  # noqa: S603 -- node on files in this repo
+        [NODE, "-e", script, *(str(config.ROOT / "viz" / f) for f in ("cost.js", "route.js"))],
+        input=json.dumps({"data": payload, "fresh": new, "points": points, "pairs": pairs}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(res.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_route_js_matches_python():
+    gseg, fac = grid_network()
+    edges = build_edges(gseg, fac)
+    fresh = np.flatnonzero((edges["facility"] != "separated") & (edges.index % 5 == 0))
+    payload = viz.export(gseg, fac, edges)
+    # the payload's code (2 * segment + direction) for each edge row, by street and end node
+    where = {}
+    for s, codes in enumerate(zip(payload["name"], payload["len"], strict=True)):
+        where[payload["names"][codes[0]], codes[1]] = s
+    sid = gseg.set_index("segment_id")
+    seg_at = {i: where[r["street"], round(r["length_m"], 1)] for i, r in sid.iterrows()}
+    assert len(set(seg_at.values())) == len(gseg)
+    code = [
+        2 * seg_at[s] + (d == "rev") for s, d in zip(edges["segment_id"], edges["dir"], strict=True)
+    ]
+
+    ends = {}
+    for r in gseg.to_crs(4326).itertuples():
+        pts = r.geometry.geoms[0].coords
+        ends[r.u], ends[r.v] = pts[0], pts[-1]
+    nodes = sorted(n for n in ends if n < 900)
+    points = [ends[n] for n in nodes]
+    pairs = [(o, d) for o in range(0, len(nodes), 3) for d in range(len(nodes)) if o != d]
+    got = run_route_js(payload, [int(code[r]) for r in fresh], points, pairs)
+
+    assert max(got["off"]) < 2  # each point finds its own intersection
+    assert got["names"] == [effect.place_names(gseg)[n] for n in nodes]
+    o, d = (np.array([nodes[p[i]] for p in pairs]) for i in (0, 1))
+    changed = 0
+    for when, table in enumerate((edges, protect(edges, fresh))):
+        paths = effect.route_paths(Graph.from_edges(table), o, d)
+        for path, js in zip(paths, got["routes"], strict=True):
+            assert js[when]["codes"] == [code[r] for r in path]
+            assert js[when]["cost"] == pytest.approx(table["cost"].to_numpy()[path].sum(), abs=2)
+        changed += sum(js[0]["codes"] != js[1]["codes"] for js in got["routes"])
+    assert changed > 0  # the plan does move some of them
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_route_js_skips_islets_and_reports_no_route():
+    gseg, fac = grid_network()
+    payload = viz.export(gseg, fac, build_edges(gseg, fac))
+    isle = gseg[gseg["u"] == 900].to_crs(4326).geometry.iloc[0].geoms[0].coords[0]
+    # three nodes are too few to snap to: the nearest point is back on the grid, far off
+    assert run_route_js(payload, [], [isle], [])["off"][0] > 1000
+    script = """
+const [cost, router] = process.argv.slice(1).map((f) => require(f));
+const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const net = router.build(data, cost, data.knobs, new Set(), 1);
+const isle = data.name.findIndex((n) => data.names[n] === "ISLE ROAD");
+const grid = data.name.findIndex((n) => data.names[n] === "1 STREET");
+console.log(JSON.stringify(router.route(net, "today", net.u[grid], net.u[isle])));
+"""
+    res = subprocess.run(  # noqa: S603 -- node on files in this repo
+        [NODE, "-e", script, *(str(config.ROOT / "viz" / f) for f in ("cost.js", "route.js"))],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(res.stdout) is None

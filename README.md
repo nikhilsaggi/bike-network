@@ -10,6 +10,9 @@ are going and where new bike infrastructure would help the most.
 
 ![The Citi Bike trips view: trips a day on each street](docs/images/trips.png)
 
+In **Rider impact**, pick any start and end on the map to see the route between
+them today and with the proposed lanes built.
+
 ## Data
 
 All inputs are public:
