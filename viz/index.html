@@ -22,8 +22,7 @@
   --flow-lo: #b7d3f6;
   --flow-hi: #0d366b;
   --plan-new: #d55e00;
-  --plan-old: #1c5cab;
-  /* bike facilities, the standard colors; an example trip's routes use them */
+  /* bike facilities, the standard colors: today's lanes, and an example trip's routes */
   --fac-separated: #0c9252;
   --fac-painted: #01b8ee;
   --fac-shared: #b35fa6;
@@ -36,14 +35,14 @@
     --plane: #0f0f0e; --surface: #161615; --ink: #efeee9; --ink-2: #c1bfb8; --ink-3: #8e8c85;
     --rule: #2f2e2b; --accent: #6da7ec; --line-blue: #6da7ec; --line-mid: #5c5b56;
     --line-red: #f07a72; --line-faint: #2b2a27; --line-walk: #f6f5f0; color-scheme: dark;
-    --flow-lo: #184f95; --flow-hi: #cde2fb; --plan-new: #dd7330; --plan-old: #4f8bd6;
+    --flow-lo: #184f95; --flow-hi: #cde2fb; --plan-new: #ff8a3d;
   }
 }
 :root[data-theme="dark"] {
   --plane: #0f0f0e; --surface: #161615; --ink: #efeee9; --ink-2: #c1bfb8; --ink-3: #8e8c85;
   --rule: #2f2e2b; --accent: #6da7ec; --line-blue: #6da7ec; --line-mid: #5c5b56;
   --line-red: #f07a72; --line-faint: #2b2a27; --line-walk: #f6f5f0; color-scheme: dark;
-  --flow-lo: #184f95; --flow-hi: #cde2fb; --plan-new: #dd7330; --plan-old: #4f8bd6;
+  --flow-lo: #184f95; --flow-hi: #cde2fb; --plan-new: #ff8a3d;
 }
 html, body { height: 100%; }
 [hidden] { display: none !important; }
@@ -99,9 +98,17 @@ section { display: flex; flex-direction: column; }
 .key i { display: block; height: 0; border-top-style: solid; }
 .key .val { color: var(--ink-2); font-size: 12px; }
 .key .newlane { border-top-width: 4px; border-color: var(--plan-new); }
-.key .oldlane { border-top-width: 2px; border-color: var(--plan-old); }
+.key .has { border-top-width: 2px; }
+.key .has.separated { border-color: var(--fac-separated); }
+.key .has.painted { border-color: var(--fac-painted); }
+.key .has.shared { border-color: var(--fac-shared); }
+#planWhen { margin-top: 12px; }
 .key .newcontra { border-top-width: 4px; border-top-style: dashed; border-color: var(--plan-new); }
-#corKinds { margin-top: 8px; }
+.key .part { grid-column: 2; padding-left: 12px; color: var(--ink-3); font-size: 12px; }
+.key .part + .val { color: var(--ink-3); }
+details.how { margin-top: 10px; font-size: 12px; }
+details.how summary { cursor: pointer; color: var(--ink-2); }
+details.how summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* headline */
 .headline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -168,6 +175,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .seg button { flex: 1; border: 0; border-radius: 0; background: var(--surface); color: var(--ink-2); padding: 7px 8px; }
 .seg button + button { border-left: 1px solid var(--rule); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--plane); }
+#modes button { flex: 1 1 auto; font-size: 12px; padding: 7px 4px; }
 .seg.small button { font-size: 12px; padding: 5px 6px; }
 .note { font-size: 12px; color: var(--ink-3); line-height: 1.45; margin: 8px 0 0; }
 .note b { color: var(--ink-2); font-weight: 600; }
@@ -198,7 +206,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .f-shared { background: #b35fa6; color: #fff; }
 .f-none { background: #9a978f; color: #161614; }
 .f-walked { background: var(--ink); color: var(--plane); }
-#corList { margin-top: 8px; }
+/* a picked street's stretches, under its row */
+.stretches { list-style: none; margin: 0; padding: 0 0 8px 30px; border-bottom: 1px solid var(--rule); }
+.ranked .stretches button { grid-template-columns: minmax(0, 1fr) auto; font-size: 12px; padding: 5px 0; }
+.ranked .stretches li:last-child button { border-bottom: 0; }
 .ranked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ranked button {
   width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
@@ -219,8 +230,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .ranked .tv small { display: block; color: var(--ink-3); font-size: 11px; }
 /* what the plan changes */
 h2.later { margin-top: 18px; }
-.key .nogain { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--line-mid); justify-self: center; }
-.key .newlane.thin { border-top-width: 2px; }
 .cmp tr.sub td:first-child { padding-left: 16px; }
 .cmp .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .cmp .sw.separated { background: var(--fac-separated); }
@@ -271,10 +280,11 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   </header>
 
   <div>
-    <div class="seg" role="group" aria-label="What the map shows">
+    <div class="seg" id="modes" role="group" aria-label="What the map shows">
       <button type="button" id="modeCost" aria-pressed="true">Cost</button>
       <button type="button" id="modeTrips" aria-pressed="false">Citi Bike trips</button>
-      <button type="button" id="modePlan" aria-pressed="false">New corridors</button>
+      <button type="button" id="modePlan" aria-pressed="false">Where to build</button>
+      <button type="button" id="modeRiders" aria-pressed="false">Rider impact</button>
     </div>
     <p class="note mode-note" id="modeNote">Every street is drawn once per direction, on the rider's right-hand side.
       Color is how much a mile of riding costs, against a quiet two-way street.</p>
@@ -306,24 +316,43 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   </section>
 
   <section class="plan-only" aria-labelledby="plan-h" hidden>
-    <h2 id="plan-h">Build-out</h2>
-    <div class="headline"><strong id="planKm">–</strong><span id="planKmLabel">miles of new protected lane</span></div>
-    <div class="sub" id="planLine"></div>
-    <div class="key plan-only" data-pv="corridors">
-      <i class="newlane"></i><span>New protected lane, with traffic</span><span class="val num" id="planNewKm"></span>
-      <i class="newcontra"></i><span>New lane against one-way traffic</span><span class="val num" id="planContraKm"></span>
-      <i class="oldlane"></i><span>Protected today</span><span class="val"></span>
+    <h2 id="plan-h">Proposed</h2>
+    <div class="headline"><strong id="planMi">–</strong><span>miles of new protected bike lane</span></div>
+    <p class="note mode-note" id="planLine"></p>
+    <div class="seg small" id="planWhen" role="group" aria-label="Which lanes the map shows">
+      <button type="button" data-built="0" aria-pressed="false">Today</button>
+      <button type="button" data-built="1" aria-pressed="true">With new lanes</button>
     </div>
-    <p class="note plan-only" data-pv="corridors">Picked greedily. Each round builds the stretches that save the most cost per new foot, then scores every street again with them in place, so a corridor's value counts the ones before it.</p>
+    <div class="key">
+      <i class="has separated"></i><span>Protected lane or path today</span><span class="val"></span>
+      <i class="has painted"></i><span>Painted lane today</span><span class="val"></span>
+      <i class="has shared"></i><span>Sharrows or shared street today</span><span class="val"></span>
+    </div>
+    <div class="key" id="planNewKey">
+      <i class="newlane"></i><span>New lane, with traffic</span><span class="val num" id="planNewMi"></span>
+      <span class="part">where there is no lane today</span><span class="val num" id="planNoneMi"></span>
+      <span class="part">replacing paint or sharrows</span><span class="val num" id="planUpMi"></span>
+      <i class="newcontra"></i><span>New lane, against one-way traffic</span><span class="val num" id="planContraMi"></span>
+    </div>
+    <p class="note" id="planWidthNote">The thicker a street's line, the more of the plan's benefit it brings.</p>
+    <p class="note" id="planWhere"></p>
   </section>
 
-  <div class="seg small plan-only" id="planViews" role="group" aria-label="What the plan view shows" hidden>
-    <button type="button" data-pview="corridors" aria-pressed="true">Corridors</button>
-    <button type="button" data-pview="riders" aria-pressed="false">Where riders go</button>
-    <button type="button" data-pview="stations" aria-pressed="false">Who gains</button>
-  </div>
+  <section class="plan-only" aria-labelledby="cor-h" hidden>
+    <h2 id="cor-h">Top streets, by share of the benefit</h2>
+    <ol id="corList" class="ranked"></ol>
+    <div class="buttons"><button type="button" id="corMore" hidden></button></div>
+    <p class="note" id="corNote"></p>
+    <details class="how">
+      <summary>How these were picked</summary>
+      <p class="note">Benefit is the riding cost the new lanes take off a year of Citi Bike trips, where cost is
+        distance made longer by stressful traffic. Each round builds the stretches that save the most for
+        every new foot, then scores all streets again with them in place, so a street's share counts the
+        lanes built before it. It stops at <span id="planBudget"></span> miles.</p>
+    </details>
+  </section>
 
-  <section class="plan-only" data-pv="riders" aria-labelledby="shift-h" hidden>
+  <section class="riders-only" aria-labelledby="shift-h" hidden>
     <h2 id="shift-h">Change in trips a day, each direction</h2>
     <div id="shiftRamp" class="ramp"></div>
     <div class="ramp-ticks num" id="shiftTicks"></div>
@@ -331,61 +360,26 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     <p class="note" id="shiftNote"></p>
   </section>
 
-  <section class="plan-only" data-pv="riders" aria-labelledby="gain-h" hidden>
+  <section class="riders-only" aria-labelledby="ex-h" hidden>
+    <h2 id="ex-h">Example trips, before and after</h2>
+    <ol id="exList" class="ranked"></ol>
+    <div class="buttons"><button type="button" id="exMore" hidden></button></div>
+    <p class="note" id="exNote"></p>
+  </section>
+
+  <section class="riders-only" aria-labelledby="gain-h" hidden>
     <h2 id="gain-h">What changes for riders</h2>
     <div class="mix" id="gainMix"></div>
     <table class="share" id="gainTable"></table>
     <p class="note" id="gainNote"></p>
   </section>
 
-  <section class="plan-only" data-pv="riders" aria-labelledby="ex-h" hidden>
-    <h2 id="ex-h">Example trips</h2>
-    <ol id="exList" class="ranked"></ol>
-    <div class="buttons"><button type="button" id="exMore" hidden></button></div>
-    <p class="note" id="exNote"></p>
-  </section>
-
-  <section class="plan-only" data-pv="riders" aria-labelledby="moves-h" hidden>
+  <section class="riders-only" aria-labelledby="moves-h" hidden>
     <h2 id="moves-h">Streets riders move to</h2>
     <ol id="joinList" class="ranked"></ol>
     <h2 id="leave-h" class="later">Streets riders leave</h2>
     <ol id="leaveList" class="ranked"></ol>
     <p class="note">Net change in trip-miles a day along the street, both directions. Select one to go to it.</p>
-  </section>
-
-  <section class="plan-only" data-pv="stations" aria-labelledby="st-h" hidden>
-    <h2 id="st-h">Cost saved on a station's trips</h2>
-    <div id="stRamp" class="ramp"></div>
-    <div class="ramp-ticks num" id="stTicks"></div>
-    <div class="key">
-      <i class="nogain"></i><span>No trip gains</span><span class="val"></span>
-      <i class="newlane thin"></i><span>New protected lane</span><span class="val"></span>
-    </div>
-    <p class="note" id="stNote"></p>
-  </section>
-
-  <section class="plan-only" data-pv="stations" aria-labelledby="sttop-h" hidden>
-    <h2 id="sttop-h">Stations that gain most</h2>
-    <ol id="stList" class="ranked"></ol>
-    <p class="note" id="stListNote"></p>
-  </section>
-
-  <section class="plan-only" data-pv="corridors" aria-labelledby="cor-h" hidden>
-    <h2 id="cor-h">Corridors</h2>
-    <div class="seg small" role="group" aria-label="Which corridors">
-      <button type="button" data-kind="all" aria-pressed="true">All</button>
-      <button type="button" data-kind="new" aria-pressed="false">New lanes</button>
-      <button type="button" data-kind="upgrade" aria-pressed="false">Upgrades</button>
-      <button type="button" data-kind="contraflow" aria-pressed="false">Contraflow</button>
-    </div>
-    <div class="seg small" id="corKinds" role="group" aria-label="Order corridors by">
-      <button type="button" data-sort="saved" aria-pressed="true">Most cost saved</button>
-      <button type="button" data-sort="km" aria-pressed="false">Longest</button>
-      <button type="button" data-sort="order" aria-pressed="false">Build order</button>
-    </div>
-    <ol id="corList" class="ranked"></ol>
-    <div class="buttons"><button type="button" id="corMore" hidden></button></div>
-    <p class="note" id="corNote"></p>
   </section>
 
   <section class="cost-only" aria-labelledby="about-h">
@@ -487,24 +481,26 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   let arrowPos, arrowDir, arrowAngle, arrowSize, arrowOff, arrowRgba, arrowKey = null;
   let arrowData = [], arrowBox = null;
   let mode = "cost", flowView = "safest", histFull = false, lastHist, widths;
-  let planIndex = new Map(), selectedCorridor = null, corSort = "saved", corAll = false;
-  let corFilter = "all", planDashed = [], dashedAt = new Map();
-  // The plan's views: "corridors", "riders" (where trips go with it built) or "stations".
-  let planView = "corridors", selectedExample = null, selectedStation = null, exAll = false;
+  // Modes: "cost", "trips", "plan" (Where to build) and "riders" (Rider impact).
+  // The plan's corridors are grouped by street: planStreets, best first, and
+  // the street each corridor is on. pickedCors holds the corridors lit on the
+  // map (a street's, or one of them), pickedStreet the row they belong to.
+  let planIndex = new Map(), planStreets = [], streetOf = [], pickedCors = null, pickedStreet = null, corAll = false;
+  let planBuilt = true, facToday = null;  // the before/after switch, and each edge's facility today
+  let planDashed = [], dashedAt = new Map(), labelFont = false;
+  let selectedExample = null, exAll = false;
   const NO_ROUTE = { today: [], plan: [], marks: { today: { arrows: [], ends: [] }, plan: { arrows: [], ends: [] } } };
-  let route = NO_ROUTE, stationObjs = [], exampleOf = new Map();
+  let route = NO_ROUTE, exampleOf = new Map();
   // The busiest facility picked from the Citi Bike trips list, and its lit edges.
   let selectedFac = null, facEdges = [];
-  let selectedStreet = null, streetEdges = [];  // "join:i" or "leave:i", in the riders view's street lists
-  const EX_SHOWN = 8, ST_SHOWN = 8;
+  let selectedStreet = null, streetEdges = [];  // "join:i" or "leave:i", in Rider impact's street lists
+  const EX_SHOWN = 5, SHIFTS_SHOWN = 3;
   // An example trip puts today's route and the plan's side by side, the
   // second in its own deck.gl pane.
   let planDeck = null, paneExt = null, planColors, planWidths;
   const SPLIT_STACK_PX = 640;  // a map narrower than this stacks the two panes
-  const SAVED_MAX = 0.2;     // share of a station's cost saved at which its color saturates
-  const ST_LIST_MIN = 100;   // trips a day for a station to make the list
   const SHIFT_FAINT = 20;    // a change of fewer trips a day than this is drawn faint
-  const COR_SHOWN = 25;
+  const COR_SHOWN = 10;
   const FLOW_MAX = 3000;     // trips a day at which the trips ramp saturates
   const DIFF_MAX = 1000;     // trips a day of difference at which it saturates
   let palette;
@@ -543,7 +539,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       blue: rgbToOklab(get("--line-blue")), mid: rgbToOklab(get("--line-mid")),
       red: rgbToOklab(get("--line-red")), faint: get("--line-faint"), walk: get("--line-walk"),
       flowLo: rgbToOklab(get("--flow-lo")), flowHi: rgbToOklab(get("--flow-hi")),
-      planNew: get("--plan-new"), planOld: get("--plan-old"), plane: get("--plane"),
+      planNew: get("--plan-new"), plane: get("--plane"),
       blueHex: cs.getPropertyValue("--line-blue").trim(), midHex: cs.getPropertyValue("--line-mid").trim(),
       redHex: cs.getPropertyValue("--line-red").trim(),
       fac: {
@@ -648,6 +644,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     }
     if (mode === "trips") paintTrips();
     else if (mode === "plan") paintPlan();
+    else if (mode === "riders") paintEffect();
     version++;
     document.getElementById("meanLine").textContent =
       "Average " + (weighted / kmRide).toFixed(2) + "× length · quiet street " + quietFactor().toFixed(2) + "×";
@@ -893,7 +890,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       ...routeLayers("today", offsetExt),
       ...facilityLayers(),
       ...streetLayers(),
-      ...stationLayers(),
+      ...labelLayers(),
       ...selectionLayers(),
     ];
   }
@@ -904,12 +901,12 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 
   // ---------- selection ----------
   // A click selects one direction of a block, and it stays selected until
-  // the card's × or Escape; in the corridors view it selects its corridor.
+  // the card's × or Escape; in Where to build it selects its corridor.
   function select(e) {
     selected = e;
     if (mode === "plan") {
-      const c = planIndex.get(2 * e.s + e.d), ci = c ? c[0] : null;
-      if (ci !== selectedCorridor) { selectedCorridor = ci; paintPlan(); version++; }
+      const c = planIndex.get(2 * e.s + e.d);
+      pickCorridors(c ? streetOf[c[0]] : null, c ? [c[0]] : null);
     }
     render();
     showCard(e);
@@ -917,7 +914,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   function deselect() {
     document.getElementById("card").hidden = true;
     selected = null;
-    if (selectedCorridor !== null) { selectedCorridor = null; if (mode === "plan") { paintPlan(); version++; } }
+    if (pickedCors !== null) pickCorridors(null, null);
     render();
   }
 
@@ -950,7 +947,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 
   // What the direction switch shows for each way: its cost, or its trips a day.
   function directionValue(e) {
-    if (mode === "plan") return "";
+    if (mode === "plan" || mode === "riders") return "";
     if (mode === "trips") {
       const v = flowView === "diff" ? perDay(e, "t") - perDay(e, "s") : perDay(e, flowView === "safest" ? "t" : "s");
       return `${flowView === "diff" && v > 0 ? "+" : ""}${v.toLocaleString()} trips/day`;
@@ -988,7 +985,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
 
   // The card for one direction of a block, or its corridor's card where it is in one.
   function showCard(e) {
-    if (mode === "plan" && planView !== "corridors") { showShiftCard(e); return; }
+    if (mode === "riders") { showShiftCard(e); return; }
     if (mode === "plan" && planIndex.has(2 * e.s + e.d)) { showCorridorCard(planIndex.get(2 * e.s + e.d)[0], e); return; }
     const s = e.s, p = data.p[s];
     const r = BikeCost.edge(p, data.speed[s], data.vf[s], data.vr[s], e.d, k, data.room[s], data.pave[s]);
@@ -1114,32 +1111,38 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     document.getElementById("flowTicks").innerHTML = ticks.join("");
   }
 
-  // ---------- new corridors ----------
-  // Each corridor's blocks wide in orange, dashed where the lane would run
-  // against one-way traffic; the blocks it bridges that are protected
-  // already, and the rest of today's protected network, in blue. A filter
-  // thins the corridors it leaves out; the selected corridor is in ink.
+  // ---------- where to build ----------
+  // Today's lanes, thin, in the facility colors; with the plan built, each
+  // corridor's new blocks over them, wide in orange, dashed where the lane
+  // would run against one-way traffic. A street's width is its share of the
+  // plan's benefit. Picked corridors are in ink, or, showing today, wide in
+  // the color of what they have now.
+  const HAS_WIDTH = { separated: 1.6, painted: 1.2, shared: 1 };
   const CONTRAFLOW = 0;  // index into data.plan.kinds
   function paintPlan() {
     const m = edges.length;
     if (!widths || widths.length !== m) widths = new Float32Array(m);
     planDashed = []; dashedAt = new Map();
-    if (planView !== "corridors") { paintEffect(); return; }
+    if (!facToday) {
+      facToday = edges.map((e) => {
+        const s = e.s, q = BikeCost.edge(data.p[s], data.speed[s], data.vf[s], data.vr[s], e.d, defaults, data.room[s], data.pave[s]);
+        return q ? BikeCost.FACILITY[q.facility] : "none";
+      });
+    }
     for (let i = 0; i < m; i++) {
-      const e = edges[i], c = planIndex.get(2 * e.s + e.d);
-      let rgb, w;
-      if (c !== undefined) {
-        const sel = selectedCorridor === c[0];
-        const dim = (selectedCorridor !== null && !sel) || !corridorShown(data.plan.corridors[c[0]]);
-        rgb = c[1] ? (sel ? palette.walk : palette.planNew) : palette.planOld;
-        w = c[1] ? (sel ? 6 : dim ? 1.5 : 4) : (sel ? 3 : 2);
-        if (c[1] && c[2] === CONTRAFLOW) {
+      const e = edges[i], c = planIndex.get(2 * e.s + e.d), has = facToday[i];
+      const sel = c !== undefined && pickedCors !== null && pickedCors.has(c[0]);
+      let rgb = has === "none" ? palette.faint : palette.fac[has], w = has === "none" ? 0.6 : HAS_WIDTH[has];
+      if (sel && !(planBuilt && c[1])) { rgb = palette.fac[has]; w = c[1] ? 6 : 3; }
+      else if (planBuilt && c !== undefined && c[1]) {
+        rgb = sel ? palette.walk : palette.planNew;
+        w = sel ? 6 : pickedCors !== null ? 1.5 : planStreets[streetOf[c[0]]].width;
+        if (c[2] === CONTRAFLOW) {
           const dash = { e, color: rgb.concat(255), width: w };
           planDashed.push(dash); dashedAt.set(i, dash);
           rgb = palette.faint; w = 0.6;
         }
-      } else if (kind[i] === 0 && factor[i] < 1 + 1e-6) { rgb = palette.planOld; w = 1.2; }
-      else { rgb = palette.faint; w = 0.6; }
+      }
       colors[4 * i] = rgb[0]; colors[4 * i + 1] = rgb[1]; colors[4 * i + 2] = rgb[2]; colors[4 * i + 3] = 255;
       widths[i] = w;
     }
@@ -1159,12 +1162,6 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     const gaps = c.gaps > 1 ? ` (${c.gaps} gaps)` : "";
     return `${HEADING[c.heading] || ""} ${KIND_SHORT[c.kind]} · ${c.from} → ${c.to}${gaps} · ${c.boro}`;
   }
-  function corridorShown(c) {
-    if (corFilter === "all") return true;
-    if (corFilter === "new") return c.kind === "none";
-    if (corFilter === "upgrade") return c.kind === "painted" || c.kind === "shared";
-    return c.kind === "contraflow";
-  }
   const kmText = (m) => mi(m).toFixed(m < 10000 ? 2 : 1) + " mi";
   function showCorridorCard(ci, e) {
     const c = data.plan.corridors[ci];
@@ -1182,112 +1179,181 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         <dt>New protected lane</dt><dd>${kmText(c.new_m)}</dd>
         ${parts}
         <dt>${OPPOSITE[c.heading] || "Other direction"} today</dt><dd>${FAC_LABEL[c.opposite] || "–"}</dd>
+        <dt>Share of the plan's benefit</dt><dd>${shareText(c.in_plan / benefitTotal())}</dd>
         <dt>Trips a day that would ride it</dt><dd>${c.trips_day.toLocaleString()}</dd>
         <dt>Cost saved a year</dt><dd>${Math.round(mi(c.saved * 1000)).toLocaleString()} cost-mi</dd>
         <dt>Its blocks one at a time</dt><dd>${Math.round(mi(c.blocks * 1000)).toLocaleString()} cost-mi</dd>
         <dt>Built in round</dt><dd>${c.round} of ${data.plan.rounds}</dd>
       </dl>
-      <div class="verdict">${here ? here + " " : ""}Figures are for the corridor built on its own against today's network.</div>
+      <div class="verdict">${here ? here + " " : ""}Trips and cost saved are for this stretch built on its own against today's network.</div>
       ${exampleOf.has(ci) ? '<button type="button" class="seetrip">See a trip it changes</button>' : ""}`;
     card.querySelector("h4").textContent = titleCase(c.street);
     card.querySelector(".dir").textContent = corridorSpan(c);
     wireCard(card);
     const see = card.querySelector(".seetrip");
-    if (see) see.onclick = () => { const x = exampleOf.get(ci); setPlanView("riders"); showExample(x); };
+    if (see) see.onclick = () => { const x = exampleOf.get(ci); setMode("riders"); showExample(x); };
+  }
+
+  const benefitTotal = () => data.plan.corridors.reduce((t, c) => t + c.in_plan, 0);
+  const shareText = (v) => (v >= 0.01 ? Math.round(v * 100) + "%" : "<1%");
+  // One entry per street and borough, most benefit first. Its label sits on
+  // the block nearest the middle of its longest corridor.
+  function groupStreets(plan) {
+    const by = new Map(), total = benefitTotal();
+    plan.corridors.forEach((c, i) => {
+      const key = c.street + "|" + c.boro;
+      if (!by.has(key)) by.set(key, { street: c.street, boro: c.boro, cors: [], new_m: 0, share: 0, bbox: c.bbox.slice() });
+      const g = by.get(key), b = c.bbox;
+      g.cors.push(i); g.new_m += c.new_m; g.share += c.in_plan / total;
+      g.bbox = [Math.min(g.bbox[0], b[0]), Math.min(g.bbox[1], b[1]), Math.max(g.bbox[2], b[2]), Math.max(g.bbox[3], b[3])];
+    });
+    planStreets = [...by.values()].sort((a, b) => b.share - a.share);
+    const longest = new Map();
+    planStreets.forEach((g, gi) => {
+      g.cors.sort((a, b) => plan.corridors[b].in_plan - plan.corridors[a].in_plan);
+      for (const ci of g.cors) streetOf[ci] = gi;
+      g.width = 1.8 + 3.7 * Math.sqrt(g.share / planStreets[0].share);
+      longest.set(g.cors.reduce((a, b) => (plan.corridors[b].new_m > plan.corridors[a].new_m ? b : a)), { g, d: Infinity });
+    });
+    for (const [s, d, c] of plan.blocks) {
+      const at = longest.get(c), i = edgeOf[2 * s + d];
+      if (!at || i < 0) continue;
+      const [w, so, e, n] = plan.corridors[c].bbox, x = arrowPos[2 * i], y = arrowPos[2 * i + 1];
+      const dist = Math.hypot((x - (w + e) / 2) * COS_LAT, y - (so + n) / 2);
+      if (dist < at.d) { at.d = dist; at.g.at = [x, y]; }
+    }
+  }
+
+  // The best streets' names on the map, more of them as it zooms in. A name
+  // that would cover a better street's is left out.
+  const LABEL_PX = 12, LABEL_GAP = 10;
+  function labelLayers() {
+    if (mode !== "plan" || !labelFont) return [];
+    const count = zoomStep < 12.5 ? 10 : zoomStep < 14 ? 40 : planStreets.length;
+    const px = 512 * Math.pow(2, zoomStep) / 360, boxes = [], shown = [];
+    for (const g of planStreets.slice(0, count)) {
+      if (!g.at) continue;
+      const name = titleCase(g.street), x = g.at[0] * px, y = g.at[1] * px / COS_LAT;
+      const box = [x + LABEL_GAP - 6, y - 11, x + LABEL_GAP + name.length * LABEL_PX * 0.6 + 8, y + 11];
+      if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      boxes.push(box); shown.push({ p: g.at, name });
+    }
+    return [new deck.TextLayer({
+      id: "street-names", data: shown, getPosition: (o) => o.p, getText: (o) => o.name,
+      getSize: LABEL_PX, sizeUnits: "pixels", getColor: palette.walk.concat(255), characterSet: "auto",
+      fontFamily: "Overpass, 'Helvetica Neue', Arial, sans-serif", fontWeight: 600,
+      getTextAnchor: "start", getAlignmentBaseline: "center", getPixelOffset: [LABEL_GAP, 0],
+      background: true, getBackgroundColor: palette.plane.concat(225), backgroundPadding: [4, 2], pickable: false,
+      updateTriggers: { getColor: version, getBackgroundColor: version },
+    })];
   }
 
   function buildPlan(plan) {
     for (const [s, d, c, isNew, k] of plan.blocks) planIndex.set(2 * s + d, [c, isNew, k]);
-    document.getElementById("plan-h").textContent = `Build-out of ${Math.round(mi(plan.budget_km * 1000)).toLocaleString()} mi`;
-    document.getElementById("planKm").textContent = mi(plan.new_km * 1000).toFixed(1);
-    document.getElementById("planKmLabel").textContent = `miles of new protected lane in ${plan.corridors.length} corridors`;
-    const contra = plan.corridors.reduce((t, c) => t + c.kinds.contraflow, 0) / 1000;
-    document.getElementById("planNewKm").textContent = mi((plan.new_km - contra) * 1000).toFixed(1) + " mi";
-    document.getElementById("planContraKm").textContent = mi(contra * 1000).toFixed(1) + " mi";
-    document.querySelectorAll("[data-kind]").forEach((b) => {
-      b.onclick = () => {
-        corFilter = b.dataset.kind; corAll = false;
-        document.querySelectorAll("[data-kind]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        renderCorridors(); paintPlan(); version++; render();
-      };
-    });
-    document.getElementById("planLine").textContent =
-      `Saves ${(plan.saved_share * 100).toFixed(1)}% of the cost of every ${plan.year} Citi Bike trip; ` +
-      `${plan.helped_day.toLocaleString()} trips a day (${(plan.helped_share * 100).toFixed(0)}%) ride at least one new block.`;
-    if (plan.effect && data.pf) buildEffect(plan.effect);
-    document.querySelectorAll("[data-sort]").forEach((b) => {
-      b.onclick = () => {
-        corSort = b.dataset.sort;
-        document.querySelectorAll("[data-sort]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-        renderCorridors();
-      };
-    });
-    document.getElementById("corMore").onclick = () => { corAll = !corAll; renderCorridors(); };
-    renderCorridors();
+    groupStreets(plan);
+    const set = (id, text) => { document.getElementById(id).textContent = text; };
+    const kindMi = (key) => mi(plan.corridors.reduce((t, c) => t + c.kinds[key], 0));
+    const miles = (v) => v.toFixed(1) + " mi";
+    const none = kindMi("none"), up = kindMi("painted") + kindMi("shared");
+    set("planMi", mi(plan.new_km * 1000).toFixed(0));
+    set("planBudget", mi(plan.budget_km * 1000).toFixed(0));
+    set("planNewMi", miles(none + up)); set("planNoneMi", miles(none)); set("planUpMi", miles(up));
+    set("planContraMi", miles(kindMi("contraflow")));
+    const eff = hasEffect() ? plan.effect : null;
+    set("planLine", eff
+      ? `They would raise the share of Citi Bike riding on protected lanes and paths from ${pctText(eff.share.today.separated)} to ` +
+        `${pctText(eff.share.plan.separated)}. ${pctText(eff.helped_share)} of trips, about ${(Math.round(eff.helped_day / 1000) * 1000).toLocaleString()} a day, would be less stressful or shorter.`
+      : `${pctText(plan.helped_share)} of Citi Bike trips, about ${(Math.round(plan.helped_day / 1000) * 1000).toLocaleString()} a day, would ride at least one new block.`);
+    const boros = new Map();
+    for (const c of plan.corridors) boros.set(c.boro, (boros.get(c.boro) || 0) + c.new_m);
+    const [boro, most] = [...boros].sort((a, b) => b[1] - a[1])[0];
+    set("planWhere", `${mi(most).toFixed(0)} of the miles are in ${boro}, because the plan is scored on Citi Bike trips. ` +
+      `Few lanes in an area means few Citi Bike trips there, not that it needs none.`);
+    let half = 0;
+    for (let sum = 0; half < planStreets.length && sum < 0.5; half++) sum += planStreets[half].share;
+    set("corNote", `${half} of the ${planStreets.length} streets bring half the benefit. Select one to go to it.`);
+    if (eff) buildEffect(eff);
+    document.getElementById("corMore").onclick = () => { corAll = !corAll; renderStreets(); };
+    document.querySelectorAll("[data-built]").forEach((b) => { b.onclick = () => setBuilt(b.dataset.built === "1"); });
+    renderStreets();
+    // The names are drawn from a font atlas made once, so wait for the page's font.
+    const ready = () => { labelFont = true; render(); };
+    document.fonts.load("600 12px Overpass").then(ready, ready);
   }
 
-  // Each order prints the number it sorts by, with trips a day beneath.
-  const COR_ORDER = {
-    saved: { key: (c) => -c.in_plan, value: (c) => Math.round(mi(c.in_plan * 1000) / 1000).toLocaleString() + "k",
-      note: "Cost each corridor saves, in thousand cost-miles a year, counted when it was picked with the corridors before it built, and trips a day that would ride it on its own. Select one to go to it." },
-    km: { key: (c) => -c.new_m, value: (c) => kmText(c.new_m),
-      note: "New protected lane, and trips a day that would ride it on its own. Select one to go to it." },
-    order: { key: (c, i) => i, value: (c) => kmText(c.new_m),
-      note: "In the order the build-out picked them: new protected lane, and trips a day that would ride it on its own. Select one to go to it." },
-  };
-  function renderCorridors() {
-    const plan = data.plan, how = COR_ORDER[corSort];
-    const order = plan.corridors.map((c, i) => i).filter((i) => corridorShown(plan.corridors[i])).sort((a, b) =>
-      how.key(plan.corridors[a], a) - how.key(plan.corridors[b], b) || a - b);
-    const shown = corAll ? order : order.slice(0, COR_SHOWN);
-    const list = document.getElementById("corList");
+  // Light corridors on the map, and open the street they are on in the list.
+  function pickCorridors(street, cors) {
+    pickedStreet = street; pickedCors = cors ? new Set(cors) : null;
+    if (mode === "plan") { paintPlan(); version++; }
+    renderStreets();
+  }
+  function setBuilt(on) {
+    planBuilt = on;
+    document.querySelectorAll("[data-built]").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.built === "1") === on)));
+    document.getElementById("planNewKey").hidden = document.getElementById("planWidthNote").hidden = !on;
+    paintPlan(); version++; render();
+  }
+  function goToCorridor(ci) {
+    selected = null; pickCorridors(streetOf[ci], [ci]); render();
+    showCorridorCard(ci, null); flyTo(data.plan.corridors[ci].bbox);
+  }
+  // A street in several stretches lists them under its row; with one, its card says it all.
+  function goToStreet(gi) {
+    const g = planStreets[gi];
+    if (pickedStreet === gi) { deselect(); return; }
+    if (g.cors.length === 1) { goToCorridor(g.cors[0]); return; }
+    document.getElementById("card").hidden = true;
+    selected = null; pickCorridors(gi, g.cors); render(); flyTo(g.bbox);
+  }
+  function renderStreets() {
+    const cors = data.plan.corridors, list = document.getElementById("corList");
+    const had = list.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
     list.innerHTML = "";
-    shown.forEach((i, pos) => {
-      const c = plan.corridors[i];
-      const li = document.createElement("li");
-      li.innerHTML = `<button type="button"><span class="rank">${pos + 1}</span>
-        <span class="tname"></span>
-        <span class="tv">${how.value(c)}<small>${c.trips_day.toLocaleString()}/day</small></span></button>`;
-      const name = li.querySelector(".tname");
-      name.textContent = titleCase(c.street);
-      const small = document.createElement("small");
-      small.textContent = corridorSpan(c);
-      name.appendChild(small);
-      li.querySelector("button").onclick = () => {
-        selected = null; selectedCorridor = i; paintPlan(); version++; render();
-        showCorridorCard(i, null); flyTo(c.bbox);
-      };
+    (corAll ? planStreets : planStreets.slice(0, COR_SHOWN)).forEach((g, gi) => {
+      const many = g.cors.length > 1, on = gi === pickedStreet;
+      const li = rankedItem(gi + 1, titleCase(g.street), g.boro + (many ? ` · ${g.cors.length} stretches` : ""),
+        shareText(g.share), kmText(g.new_m), () => goToStreet(gi));
+      const btn = li.querySelector("button");
+      btn.dataset.pick = `s${gi}`; btn.setAttribute("aria-pressed", String(on));
+      if (on && many) {
+        li.classList.add("open");
+        const ul = document.createElement("ul"); ul.className = "stretches";
+        for (const ci of g.cors) {
+          const c = cors[ci], item = document.createElement("li");
+          item.innerHTML = `<button type="button"><span class="tname"></span><span class="tv">${kmText(c.new_m)}</span></button>`;
+          const name = item.querySelector(".tname"), small = document.createElement("small");
+          name.textContent = `${c.from} → ${c.to}`;
+          small.textContent = `${HEADING[c.heading] || ""} ${KIND_SHORT[c.kind]}`; name.appendChild(small);
+          const b = item.querySelector("button");
+          b.dataset.pick = `c${ci}`; b.setAttribute("aria-pressed", String(pickedCors.size === 1 && pickedCors.has(ci)));
+          b.onclick = () => goToCorridor(ci);
+          ul.appendChild(item);
+        }
+        li.appendChild(ul);
+      }
       list.appendChild(li);
     });
-    if (!order.length) list.innerHTML = '<li class="note">No corridor of this kind in the plan.</li>';
+    if (had) { const b = list.querySelector(`[data-pick="${had}"]`); if (b) b.focus({ preventScroll: true }); }
     const more = document.getElementById("corMore");
-    more.hidden = order.length <= COR_SHOWN;
-    more.textContent = corAll ? `Show the first ${COR_SHOWN}` : `Show all ${order.length.toLocaleString()}`;
-    document.getElementById("corNote").textContent = how.note;
+    more.hidden = planStreets.length <= COR_SHOWN;
+    more.textContent = corAll ? `Show the top ${COR_SHOWN}` : `Show all ${planStreets.length.toLocaleString()} streets`;
   }
 
   // ---------- what the plan changes for riders ----------
   // The year's trips routed again with the plan built (the effect command).
-  // "Where riders go" maps trips a day with it minus today, and draws one
-  // real trip per corridor both ways; "Who gains" maps each station by the
-  // share of its trips' cost saved. The trips are held fixed.
+  // Rider impact maps trips a day with it minus today, and draws one real
+  // trip per corridor both ways. The trips are held fixed.
   const hasEffect = () => !!(data && data.plan && data.plan.effect && data.pf);
-  const PLAN_LEDE = {
-    corridors: "Where new protected lanes would save Citi Bike riders the most cost, scored as whole corridors rather than block by block.",
-    riders: "The same Citi Bike trips routed again with the improvements built. Color and width are the change in trips a day along each street, each direction.",
-    stations: "Each Citi Bike station by how much less its trips would cost with the improvements built.",
-  };
   const pctText = (v, digits = 0) => (v * 100).toFixed(digits) + "%";
   const distText = (m) => (mi(m) < 0.1 ? `${Math.round(m * FT_PER_M / 10) * 10} ft` : `${mi(m).toFixed(1)} mi`);
   const setRgb = (i, rgb, w) => { colors[4 * i] = rgb[0]; colors[4 * i + 1] = rgb[1]; colors[4 * i + 2] = rgb[2]; colors[4 * i + 3] = 255; widths[i] = w; };
   const isNew = (e) => { const c = planIndex.get(2 * e.s + e.d); return c !== undefined && c[1] === 1; };
 
-  // Riders: the change in trips a day. Stations: the plan's new lane, thin,
-  // behind the dots. An example trip: nothing but its own routes, today's on
+  // The change in trips a day. An example trip: nothing but its own routes, today's on
   // the main map and the plan's in the pane beside it.
   function paintEffect() {
-    const m = edges.length, shift = planView === "riders" && selectedExample === null;
-    const lanes = planView === "stations", trip = selectedExample !== null && planDeck;
+    const m = edges.length, shift = selectedExample === null, trip = !shift && planDeck;
+    if (!widths || widths.length !== m) widths = new Float32Array(m);
     if (trip && (!planColors || planWidths.length !== m)) { planColors = new Uint8Array(4 * m); planWidths = new Float32Array(m); }
     if (trip) {
       for (let i = 0; i < m; i++) {
@@ -1301,27 +1367,14 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
         const v = (data[e.d === 0 ? "pf" : "pr"][e.s] - data[e.d === 0 ? "tf" : "tr"][e.s]) / 365;
         if (Math.abs(v) < SHIFT_FAINT) setRgb(i, palette.faint, 0.6);
         else { const [rgb, w] = diffStyle(v); setRgb(i, rgb, w); }
-      } else if (lanes && isNew(e)) setRgb(i, palette.planNew, 1.6);
-      else setRgb(i, palette.faint, 0.6);
+      } else setRgb(i, palette.faint, 0.6);
     }
-    for (const o of stationObjs) o.c = stationColor(data.plan.effect.stations.saved[o.i]);
     drawEffectLegends();
-  }
-  function stationColor(v) {
-    if (v < 0.0005) return oklabToRgb(palette.mid);
-    return mix(palette.flowLo, palette.flowHi, 0.12 + 0.88 * Math.min(v / SAVED_MAX, 1));
   }
   function drawEffectLegends() {
     const d = diffRamp(SHIFT_FAINT, [-1000, -SHIFT_FAINT, SHIFT_FAINT, 1000]);
     document.getElementById("shiftRamp").style.background = `linear-gradient(to right, ${d.stops.join(", ")})`;
     document.getElementById("shiftTicks").innerHTML = d.ticks.join("");
-    const stops = [], ticks = [];
-    for (let i = 0; i <= 20; i++) stops.push(`${css(stationColor(SAVED_MAX * Math.max(i, 0.01) / 20))} ${i * 5}%`);
-    for (const v of [0, 0.05, 0.1, 0.15, 0.2]) {
-      ticks.push(`<span${v > 0 && v < SAVED_MAX ? ' class="c"' : ""} style="left:${v / SAVED_MAX * 100}%">${pctText(v)}${v === SAVED_MAX ? "+" : ""}</span>`);
-    }
-    document.getElementById("stRamp").style.background = `linear-gradient(to right, ${stops.join(", ")})`;
-    document.getElementById("stTicks").innerHTML = ticks.join("");
   }
 
   // An example trip's route, each block in the color of what it rides on:
@@ -1329,7 +1382,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   // Arrowheads along it show the way it is ridden; a ring marks the start and
   // a dot the end.
   function routeLayers(which, ext) {
-    if (mode !== "plan" || selectedExample === null) return [];
+    if (mode !== "riders" || selectedExample === null) return [];
     const list = route[which], marks = route.marks[which];
     const center = offset * 1.4 * widthScale;  // the line's middle, right of the block's centerline
     const arrows = (id, icon, size, color) => new deck.IconLayer({
@@ -1409,9 +1462,9 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     return mode === "trips" && selectedFac !== null ? litLayers("fac", facEdges) : [];
   }
   // A street riders move to or leave, picked from its list: its blocks that
-  // changed most, while the riders view shows the change (not a trip's routes).
+  // changed most, while Rider impact shows the change (not a trip's routes).
   function streetLayers() {
-    return mode === "plan" && planView === "riders" && selectedExample === null && selectedStreet !== null
+    return mode === "riders" && selectedExample === null && selectedStreet !== null
       ? litLayers("street", streetEdges) : [];
   }
   function selectStreet(key) {
@@ -1433,35 +1486,10 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     render();
     if (selectedFac !== null) flyTo(top[i].bbox);
   }
-  function stationLayers() {
-    if (mode !== "plan" || planView !== "stations") return [];
-    return [new deck.ScatterplotLayer({
-      id: "stations", data: stationObjs, getPosition: (o) => o.p, getRadius: (o) => o.r,
-      radiusUnits: "pixels", radiusScale: widthScale, getFillColor: (o) => o.c, stroked: true,
-      getLineColor: (o) => (o.i === selectedStation ? LIT : palette.plane),
-      getLineWidth: (o) => (o.i === selectedStation ? 3 : 1), lineWidthUnits: "pixels",
-      pickable: true, autoHighlight: true, highlightColor: LIT.concat(255),
-      updateTriggers: { getFillColor: version, getLineColor: [version, selectedStation], getLineWidth: selectedStation },
-    })];
-  }
-
-  function setPlanView(v) {
-    closeSplit();
-    planView = v; selectedExample = null; route = NO_ROUTE; selectedStation = null;
-    if (selectedStreet !== null) selectStreet(selectedStreet);
-    deselect(); syncPlanView(); renderExamples(); recompute();
-  }
-  function syncPlanView() {
-    const on = mode === "plan";
-    document.getElementById("planViews").hidden = !on || !hasEffect();
-    document.querySelectorAll("[data-pview]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pview === planView)));
-    document.querySelectorAll("[data-pv]").forEach((el) => { el.hidden = !on || !el.dataset.pv.split(" ").includes(planView); });
-    if (on) document.getElementById("modeNote").textContent = PLAN_LEDE[planView];
-  }
-  // Escape and the cards' × close an example trip or a station too.
+  // Escape and the shift card's × close an example trip too.
   function closeEffect() {
-    selectedStation = null; deselect();
-    if (selectedExample !== null) { clearExample(); if (mode === "plan") { paintPlan(); version++; render(); } }
+    deselect();
+    if (selectedExample !== null) { clearExample(); if (mode === "riders") { paintEffect(); version++; render(); } }
   }
   // An example trip opens the side-by-side panes; closing it shuts them.
   function clearExample() {
@@ -1470,12 +1498,9 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     renderExamples();
   }
 
-  // A street's trips a day today and with the plan, in the riders and stations views.
+  // A street's trips a day today and with the plan, in Rider impact.
   function showShiftCard(e) {
-    if (selectedExample !== null || selectedStation !== null) {
-      if (selectedExample !== null) clearExample();
-      selectedStation = null; paintPlan(); version++; render();
-    }
+    if (selectedExample !== null) { clearExample(); paintEffect(); version++; render(); }
     const today = perDay(e, "t"), plan = perDay(e, "p"), change = plan - today;
     const c = planIndex.get(2 * e.s + e.d), cor = c && c[1] ? data.plan.corridors[c[0]] : null;
     const card = document.getElementById("card");
@@ -1492,7 +1517,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       ? `The plan builds a protected lane here: ${titleCase(cor.street)}, ${corridorSpan(cor)}.`
       : "No new lane on this block: any change is riders moving to or from one nearby.";
     wireCard(card);
-    card.querySelector(".x").onclick = closeEffect;  // × does what Escape does, as on the trip and station cards
+    card.querySelector(".x").onclick = closeEffect;  // × does what Escape does, so it closes a trip too
   }
 
   function showExample(i) {
@@ -1501,10 +1526,10 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     const today = pick(x.tp).map((e) => ({ e, f: routeFacility(e, false) }));
     const plan = pick(x.pp).map((e) => ({ e, f: routeFacility(e, true) }));
     route = { today, plan, marks: { today: routeMarks(today), plan: routeMarks(plan) } };
-    selectedExample = i; selectedStation = null;
+    selectedExample = i;
     deselect();  // the map is the routes' alone: no card over it
     openSplit();
-    paintPlan(); version++; render();
+    paintEffect(); version++; render();
     renderExamples();
     flyTo(x.bbox);
     const open = document.querySelector("#exList li.open");
@@ -1532,34 +1557,6 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       <div class="ends"><span><i class="dot"></i>Start</span><span><i class="dot end"></i>End</span></div>
       <div class="verdict">This trip costs ${pctText(saved)} less.</div>`;
     return div;
-  }
-
-  function showStation(o) {
-    const st = data.plan.effect.stations, i = o.i;
-    selected = null; selectedStation = i; render();
-    const card = document.getElementById("card");
-    card.innerHTML = `<button type="button" class="x" aria-label="Close">×</button>
-      <h4></h4><div class="dir">${st.n[i] > 1 ? `${st.n[i]} stations at this corner` : "Citi Bike station"}</div>
-      <dl>
-        <dt>Trips a day starting or ending here</dt><dd>${st.trips_day[i].toLocaleString()}</dd>
-        <dt>Cost saved on them</dt><dd>${pctText(st.saved[i], 1)}</dd>
-        <dt>Trips that gain</dt><dd>${pctText(st.helped[i])}</dd>
-      </dl>
-      <div class="verdict">A trip counts at both its stations. A route's cost is its length weighted by traffic and lanes.</div>`;
-    card.querySelector("h4").textContent = st.name[i];
-    card.querySelector(".x").onclick = closeEffect;
-    card.hidden = false;
-  }
-  function stationTip(o) {
-    const st = data.plan.effect.stations;
-    return {
-      html: `<b>${esc(st.name[o.i])}</b> <span style="color:var(--ink-2)">${pctText(st.saved[o.i], 1)} lower cost</span>`,
-      style: {
-        backgroundColor: "var(--plane)", color: "var(--ink)", border: "1px solid var(--rule)", borderRadius: "4px",
-        padding: "4px 8px", font: "12px var(--font-ui)", boxShadow: "0 2px 8px rgb(0 0 0 / 0.12)",
-        marginLeft: "14px", marginTop: "14px", whiteSpace: "nowrap",
-      },
-    };
   }
 
   function rankedItem(rank, name, sub, value, under, onclick) {
@@ -1694,18 +1691,13 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     return { ...tip, html: `${tip.html} <span style="color:var(--ink-2)">· ${perDay(e, which).toLocaleString()} trips a day</span>` };
   }
   function mainTip(info) {
-    if (info.layer && info.layer.id === "stations" && info.object) return stationTip(info.object);
     return withTrips(tooltip(info), info, "t");
   }
 
   function buildEffect(eff) {
-    const st = eff.stations;
-    document.getElementById("planLine").textContent =
-      `Saves ${pctText(eff.saved_share, 1)} of the cost of all ${(eff.trips / 1e6).toFixed(1)} million ${eff.year} Citi Bike trips, ` +
-      `each routed again with it built; ${eff.helped_day.toLocaleString()} trips a day (${pctText(eff.helped_share)}) gain.`;
     // Safest routes, and (from builds that have it) the shortest legal routes, today and with the plan.
     const short = eff.share_shortest;
-    const bars = (sh) => shareBars([["Today", sh.today], ["With the plan", sh.plan]]);
+    const bars = (sh) => shareBars([["Today", sh.today], ["With lanes", sh.plan]]);
     document.getElementById("gainMix").innerHTML = short
       ? `<div class="mix-h">Safest routes</div>${bars(eff.share)}<div class="mix-h">Shortest routes</div>${bars(short)}${shareKey()}`
       : bars(eff.share) + shareKey();
@@ -1716,9 +1708,12 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       row("Cost per mile", eff.cost_per_km.today.toFixed(2) + "×", eff.cost_per_km.plan.toFixed(2) + "×") +
       row("Miles walked a year", Math.round(mi(eff.walked_km.today)) + "k", Math.round(mi(eff.walked_km.plan)) + "k") +
       "</tbody>";
+    const saved = eff.stations.saved.slice().sort((a, b) => a - b);
     document.getElementById("gainNote").textContent =
       `${pctText(eff.same_route_share)} of the trips that gain keep today's route, because the lane goes on the street they already ride. ` +
-      `The map of where riders go cannot show them; they get ${pctText(eff.same_route_saved)} of the cost saved.`;
+      `The map of where riders go cannot show them; they get ${pctText(eff.same_route_saved)} of the cost saved. ` +
+      `The gain is uneven: trips at the median station cost ${pctText(saved[Math.floor(saved.length / 2)], 1)} less, ` +
+      `at the top tenth of stations at least ${pctText(saved[Math.floor(saved.length * 0.9)], 1)} less.`;
     let moved = 0, small = 0;
     for (let s = 0; s < data.n; s++) {
       for (const [p, t] of [[data.pf, data.tf], [data.pr, data.tr]]) {
@@ -1738,7 +1733,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     // One street picked across both lists; picking it again lets it go.
     const streets = (side) => {
       const list = document.getElementById(`${side}List`);
-      eff.shifts[side].forEach((r, i) => {
+      eff.shifts[side].slice(0, SHIFTS_SHOWN).forEach((r, i) => {
         const key = `${side}:${i}`;
         const li = rankedItem(i + 1, titleCase(r.street), r.boro,
           `${r.km_day > 0 ? "+" : "−"}${Math.round(mi(Math.abs(r.km_day) * 1000)).toLocaleString()}`, "mi/day", () => selectStreet(key));
@@ -1749,24 +1744,6 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     };
     streets("join");
     streets("leave");
-
-    stationObjs = st.name.map((_, i) => ({ i, p: [st.lng[i], st.lat[i]], r: 1.5 + Math.sqrt(st.trips_day[i]) / 4, c: [0, 0, 0] }))
-      .sort((a, b) => st.trips_day[b.i] - st.trips_day[a.i]);  // the busiest first, so small dots sit on top
-    const saved = st.saved.slice().sort((a, b) => a - b);
-    document.getElementById("stNote").textContent =
-      `Each dot is a station, or the stations at one corner, sized by trips a day starting or ending there. ` +
-      `Color is the share of those trips' cost saved: ${pctText(saved[Math.floor(saved.length / 2)], 1)} at the median station.`;
-    const top = st.name.map((_, i) => i).filter((i) => st.trips_day[i] >= ST_LIST_MIN)
-      .sort((a, b) => st.saved[b] - st.saved[a]).slice(0, ST_SHOWN);
-    const list = document.getElementById("stList");
-    top.forEach((i, pos) => list.appendChild(rankedItem(pos + 1, st.name[i], st.n[i] > 1 ? `${st.n[i]} stations` : "",
-      `−${pctText(st.saved[i])}`, `${st.trips_day[i].toLocaleString()}/day`, () => {
-        const [x, y] = [st.lng[i], st.lat[i]];
-        flyTo([x - 0.006, y - 0.004, x + 0.006, y + 0.004]); showStation({ i });
-      })));
-    document.getElementById("stListNote").textContent =
-      `Stations with at least ${ST_LIST_MIN} trips a day: the share of their trips' cost saved, and trips a day. Select one to go to it.`;
-    document.querySelectorAll("[data-pview]").forEach((b) => { b.onclick = () => setPlanView(b.dataset.pview); });
   }
 
   const SHARE_ROWS = [
@@ -1838,25 +1815,30 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     document.getElementById("modeCost").setAttribute("aria-pressed", String(mode === "cost"));
     document.getElementById("modeTrips").setAttribute("aria-pressed", String(mode === "trips"));
     document.getElementById("modePlan").setAttribute("aria-pressed", String(mode === "plan"));
+    document.getElementById("modeRiders").setAttribute("aria-pressed", String(mode === "riders"));
     document.querySelectorAll(".cost-only").forEach((el) => { el.hidden = mode !== "cost"; });
     document.querySelectorAll(".trips-only").forEach((el) => { el.hidden = mode !== "trips"; });
     document.querySelectorAll(".plan-only").forEach((el) => { el.hidden = mode !== "plan"; });
+    document.querySelectorAll(".riders-only").forEach((el) => { el.hidden = mode !== "riders"; });
     const lede = {
       cost: "Every street is drawn once per direction, on the rider's right-hand side. Color is how much a mile of riding costs, against a quiet two-way street.",
       trips: "Every street is drawn once per direction, on the rider's right-hand side. Color and width are Citi Bike trips a day routed along it.",
-      plan: "Where new protected lanes would save Citi Bike riders the most cost, scored as whole corridors rather than block by block.",
+      plan: "Where new protected lanes would help today's Citi Bike riders the most.",
+      riders: "The same Citi Bike trips routed again with the proposed lanes built. Color and width are the change in trips a day along each street, each direction.",
     };
     document.getElementById("modeNote").textContent = lede[mode];
-    selectedExample = null; route = NO_ROUTE; selectedStation = null; syncPlanView(); renderExamples();
+    selectedExample = null; route = NO_ROUTE; renderExamples();
     if (selectedFac !== null) selectFacility(selectedFac);
     if (selectedStreet !== null) selectStreet(selectedStreet);
     closeSplit();
-    document.getElementById("card").hidden = true; selected = null; selectedCorridor = null;
+    document.getElementById("card").hidden = true; selected = null;
+    if (pickedCors !== null) { pickedCors = pickedStreet = null; renderStreets(); }
     recompute();
   }
   document.getElementById("modeCost").onclick = () => setMode("cost");
   document.getElementById("modeTrips").onclick = () => setMode("trips");
   document.getElementById("modePlan").onclick = () => setMode("plan");
+  document.getElementById("modeRiders").onclick = () => setMode("riders");
 
   // ---------- knobs ----------
   function buildKnobs() {
@@ -1938,6 +1920,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
     document.getElementById("histScale").onclick = () => { histFull = !histFull; drawHist(lastHist); };
     if (d.flow) buildTrips(d.flow); else document.getElementById("modeTrips").hidden = true;
     if (d.plan) buildPlan(d.plan); else document.getElementById("modePlan").hidden = true;
+    document.getElementById("modeRiders").hidden = !hasEffect();
     offsetExt = new deck.PathStyleExtension({ offset: true });
     dashExt = new deck.PathStyleExtension({ offset: true, dash: true });
     atlas = drawAtlas();
@@ -1956,9 +1939,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       getCursor: ({ isHovering }) => (isHovering ? "pointer" : "grab"),
       getTooltip: mainTip,
       onClick: (info) => {
-        if (!info.object) return;
-        if (info.layer && info.layer.id === "stations") showStation(info.object);
-        else select(info.object.e || info.object);
+        if (info.object) select(info.object.e || info.object);
       },
       layers: [],
     });

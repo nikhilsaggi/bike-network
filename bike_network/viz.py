@@ -199,7 +199,7 @@ def flow_summary(
 
 
 def plan_layer(seg: gpd.GeoDataFrame, rank: pd.Series, plan: dict[str, Any]) -> dict[str, Any]:
-    """Shape the ``corridors`` command's build-out for the viewer's New corridors view.
+    """Shape the ``corridors`` command's build-out for the viewer's Where to build view.
 
     ``plan`` holds ``corridors`` and ``blocks`` (its two parquet files) and
     ``summary`` (its JSON). ``rank`` maps segment id to the payload's
