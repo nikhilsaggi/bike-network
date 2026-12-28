@@ -55,7 +55,7 @@ body {
   overflow-y: auto; border-right: 1px solid var(--rule); min-width: 0;
   padding-block: 20px 28px;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px;
-  display: flex; flex-direction: column; gap: 22px;
+  display: flex; flex-direction: column; gap: 14px;
 }
 #rail > * { flex-shrink: 0; } /* a scrolling flex column would otherwise squash its children */
 #map { position: relative; background: var(--surface); min-width: 0; grid-column: 2; grid-row: 1; }
@@ -78,6 +78,9 @@ h2 {
   color: var(--ink-3); margin: 0 0 10px;
 }
 section { display: flex; flex-direction: column; }
+/* each subsection is boxed, so a control's reach ends at its border; the box
+   hangs into the rail's padding to keep its contents near full width */
+#rail > section { border: 1px solid var(--rule); border-radius: 6px; padding: 12px 10px; margin-inline: -8px; }
 .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
 /* legend */
@@ -291,7 +294,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
   </section>
 
   <section class="trips-only" aria-labelledby="share-h" hidden>
-    <h2 id="share-h">Where the trip-miles go</h2>
+    <h2 id="share-h">Where riders ride</h2>
     <div class="mix" id="shareMix"></div>
     <table class="share" id="share"></table>
   </section>
@@ -1104,7 +1107,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 12px; }
       ({ stops, ticks } = flowRamp());
       document.getElementById("flowEnds").innerHTML = "";
       document.getElementById("flowNote").textContent = flowView === "safest"
-        ? `Every ${data.flow.year} Citi Bike trip between two stations, on its cheapest route under config.py's costs. (Moving the cost knobs does not re-route them.)`
+        ? `Every ${data.flow.year} Citi Bike trip between two stations, using the starting cost graph.`
         : "The same trips on the shortest route a bike may legally ride, ignoring traffic and lanes: the baseline the safety costs are judged against.";
     }
     document.getElementById("flowRamp").style.background = `linear-gradient(to right, ${stops.join(", ")})`;
